@@ -133,11 +133,11 @@ const GCAT=s=>/poes|poet|poem/i.test(s)?'p':/quadrinh|comic|graphic|mang/i.test(
 const dedupe=r=>{const s=new Set();return r.filter(b=>{const k=(b.t+b.a+(b.e||'')).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');if(s.has(k))return false;s.add(k);return true}).slice(0,6)};
 const gb=async(q,pt)=>{
   const j=await gj('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20'+(pt?'&langRestrict=pt':'')+'&q='+encodeURIComponent(q));
-  return (j.items||[]).map(i=>i.volumeInfo).filter(v=>v.title&&v.authors&&(!pt||v.language==='pt')).map(v=>({t:v.title,a:v.authors.join(', '),p:v.pageCount||'',l:v.language||'',e:[v.publisher,(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' '),g:GCAT((v.categories||[]).join(' '))})).sort((x,y)=>(y.p?1:0)-(x.p?1:0));
+  return (j.items||[]).map(i=>i.volumeInfo).filter(v=>v.title&&v.authors&&(!pt||/^pt/i.test(v.language||''))).map(v=>({t:v.title,a:v.authors.join(', '),p:v.pageCount||'',l:v.language||'',e:[v.publisher,(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' '),g:GCAT((v.categories||[]).join(' '))})).sort((x,y)=>(y.p?1:0)-(x.p?1:0));
 };
 async function searchBooks(q){
   let r=[];
-  try{r=await gb(q,true)}catch(e){}
+  try{r=(await Promise.all([gb(q,true).catch(()=>[]),gb('intitle:"'+q+'"',true).catch(()=>[])])).flat()}catch(e){}
   if(r.length<3){try{r=r.concat(await gb(q,false))}catch(e){}}
   r=dedupe(r);if(r.length)return r;
   const ol=async lg=>(await gj('https://openlibrary.org/search.json?limit=8&fields=title,author_name,author_key,number_of_pages_median,subject&'+(lg?'language=por&':'')+'q='+encodeURIComponent(q))).docs||[];
@@ -173,8 +173,8 @@ async function doSearch(){
   if(!r.length){try{r=await searchBooks(q)}catch(e){}}
   if(my!==busy)return;
   u._r=r;
-  u.innerHTML=r.map((b,i)=>`<li><button data-i="${i}">${esc(b.t)}<br><small>${esc(b.a)}${b.c?' · '+flag(b.c)+' '+esc(CN[b.c].nm):''}${b.p?' · '+b.p+' pág.':''}${b.e?' · '+esc(b.e):''}${b.l&&b.l!=='pt'?' · idioma: '+esc(b.l):''}</small></button></li>`).join('');
-  if(r.length)hint('Toque no seu livro para escolher.');
+  u.innerHTML=r.map((b,i)=>`<li><button data-i="${i}">${esc(b.t)}<br><small>${esc(b.a)}${b.c?' · '+flag(b.c)+' '+esc(CN[b.c].nm):''}${b.p?' · '+b.p+' pág.':''}${b.e?' · '+esc(b.e):''}${b.l&&!/^pt/i.test(b.l)?' · idioma: '+esc(b.l):''}</small></button></li>`).join('');
+  if(r.length)hint(r.every(b=>b.l&&!/^pt/i.test(b.l))?'Não achei em português: estes são de outros idiomas. Se a sua edição não aparece, preencha manualmente.':'Toque no seu livro para escolher.');
   else{$('#man').open=true;hint('Não achei esse livro: complete abaixo em “Ajustar ou preencher manualmente”.')}
 }
 $('#t').addEventListener('input',e=>{clearTimeout(tm);if(e.target.value.trim().length<3){$('#sug').innerHTML='';return}tm=setTimeout(()=>{if(!window.claude)doSearch()},500)});
