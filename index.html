@@ -28,6 +28,9 @@ input:focus,select:focus{outline:2px solid var(--gr);border-color:transparent}
 #sug{list-style:none;padding:0}
 #sug button{display:block;width:100%;text-align:left;background:rgba(14,10,34,.9);color:var(--of);border:0;border-bottom:1px solid rgba(156,107,255,.25);padding:8px 10px;font:400 18px Zain,sans-serif;cursor:pointer}
 #sug button:hover{background:rgba(156,107,255,.3)}#sug small{color:var(--pu)}
+#sug button{display:flex;align-items:center;gap:12px}#sug span{flex:1;min-width:0}#sug b{display:block;font-weight:700;line-height:1.1;margin-bottom:2px}#sug small{display:block;line-height:1.15}
+#sug img,#sug .nc{flex:none;width:40px;height:60px;object-fit:cover;border-radius:3px;background:#2f2275}#sug .nc{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:18px}
+#sug .ow{color:rgba(244,242,237,.55);font-size:15px}
 .pv{margin-top:10px;font-size:19px}details{margin-top:8px}summary{cursor:pointer;color:var(--pu);font-size:18px}
 #hint{min-height:22px;color:var(--gr);font-size:17px;margin-top:6px}
 .bk{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(156,107,255,.2)}
@@ -131,23 +134,70 @@ $('#a').addEventListener('change',async()=>{const a=$('#a').value.trim();if(!a||
 const gj=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json()};
 const WD='https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims&ids=';
 const GCAT=s=>/poes|poet|poem/i.test(s)?'p':/quadrinh|comic|graphic|mang/i.test(s)?'h':/juvenil|infant|child/i.test(s)?'i':/nonfiction|hist[óo]ri|pol[ií]tic|filosof|philosoph|biograf|scien|ciên|social|psicol|psychol|religi|self-help|autoajuda|esoter|occult|ocult/i.test(s)?'n':/fic|romanc|novel|fantas|myster|conto|horror|thriller|literary/i.test(s)?'f':'o';
-const dedupe=r=>{const s=new Set();return r.filter(b=>{const k=(b.t+b.a+(b.e||'')).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');if(s.has(k))return false;s.add(k);return true}).slice(0,6)};
+const dedupe=r=>{const s=new Set();return r.filter(b=>{const k=(b.t+SUR(b.a)).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');if(s.has(k))return false;s.add(k);return true}).slice(0,6)};
 const GBKEY='';
-const olpt=async q=>{const j=await gj('https://openlibrary.org/search.json?limit=6&language=por&fields=title,author_name,author_key,editions,editions.title,editions.language,editions.publisher,editions.publish_year&q='+encodeURIComponent(q));
-  return (j.docs||[]).filter(d=>d.author_name&&d.editions&&d.editions.docs&&d.editions.docs.length).map(d=>{const e=d.editions.docs[0];return {t:e.title||d.title,a:d.author_name[0],k:(d.author_key||[])[0],p:'',l:'',e:[(e.publisher||[])[0],(e.publish_year||[])[0]].filter(Boolean).join(' '),g:'o'}})};
+/* Open Library: pede a edição em português de cada obra (título, capa e páginas da edição brasileira/portuguesa) */
+const olpt=async q=>{const j=await gj('https://openlibrary.org/search.json?limit=8&lang=pt&fields=key,title,author_name,author_key,cover_i,number_of_pages_median,first_publish_year,editions,editions.title,editions.language,editions.number_of_pages,editions.cover_i,editions.publisher,editions.publish_year&q='+encodeURIComponent(q));
+  return (j.docs||[]).filter(d=>d.author_name&&d.title).map(d=>{const e=((d.editions&&d.editions.docs)||[])[0]||{},pt=(e.language||[]).includes('por');
+    return {t:pt&&e.title?e.title:d.title,pt,a:d.author_name[0],k:(d.author_key||[])[0],pe:pt&&e.number_of_pages||'',pm:d.number_of_pages_median||'',p:(pt&&e.number_of_pages)||d.number_of_pages_median||'',cv:(pt&&e.cover_i)||d.cover_i||'',y:d.first_publish_year||'',e:pt?[(e.publisher||[])[0],(e.publish_year||[])[0]].filter(Boolean).join(' '):'',g:'o',l:pt?'pt':'x'}})};
 const gb=async(q,pt)=>{
   const j=await gj('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20'+(pt?'&langRestrict=pt':'')+(GBKEY?'&key='+GBKEY:'')+'&q='+encodeURIComponent(q));
-  return (j.items||[]).map(i=>i.volumeInfo).filter(v=>v.title&&v.authors&&(!pt||/^pt/i.test(v.language||''))).map(v=>({t:v.title,a:v.authors.join(', '),p:v.pageCount||'',l:v.language||'',e:[v.publisher,(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' '),g:GCAT((v.categories||[]).join(' '))})).sort((x,y)=>(y.p?1:0)-(x.p?1:0));
+  return (j.items||[]).map(i=>i.volumeInfo).filter(v=>v.title&&v.authors&&(!pt||/^pt/i.test(v.language||''))).map(v=>({t:v.title,a:v.authors.join(', '),p:v.pageCount||'',pe:v.pageCount||'',pt:/^pt/i.test(v.language||''),cv:((v.imageLinks||{}).smallThumbnail||'').replace(/^http:/,'https:'),l:v.language||'',e:[v.publisher,(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' '),g:GCAT((v.categories||[]).join(' '))})).sort((x,y)=>(y.p?1:0)-(x.p?1:0));
 };
+const WDB='https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims|labels&languages=pt-br|pt|en&ids=';
+const WDPT=e=>(e&&e.labels&&(e.labels['pt-br']||e.labels.pt||{}).value)||'';
+const WDL=e=>WDPT(e)||(e&&e.labels&&(e.labels.en||{}).value)||'';
+const FIC=['Q8261','Q149537','Q49084','Q7725634'];
+/* tipos de obra (romance, livro, conto, poema, HQ, mangá, série de livros) e tipos que não são o livro (artigo, edição avulsa, filme, série de TV) */
+const WORK=new Set(['Q7725634','Q47461344','Q571','Q8261','Q149537','Q49084','Q5185279','Q1760610','Q725377','Q8274','Q21198342','Q7725310','Q277759','Q1667921']);
+const BAD=new Set(['Q13442814','Q3331189','Q11424','Q5398426','Q24856','Q202866','Q7889','Q482994','Q134556']);
+const VID=a=>(a||[]).map(x=>x.mainsnak&&x.mainsnak.datavalue&&x.mainsnak.datavalue.value.id).filter(Boolean);
+const NRM=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9Ѐ-ӿ ]/g,' ').replace(/\s+/g,' ').trim();
+const wdbook=async q=>{
+  /* busca por texto completo: acha "morte de ivan ilitch" mesmo que o título seja "A Morte de Ivan Ilitch", e acha pelo título original também */
+  const s=await gj('https://www.wikidata.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=10&srsearch='+encodeURIComponent(q+' haswbstatement:P50'));
+  const ids=((s.query&&s.query.search)||[]).map(x=>x.title).filter(x=>/^Q\d+$/.test(x));if(!ids.length)return [];
+  const bk=(await gj(WDB+ids.join('|'))).entities,out=[];
+  ids.forEach((id,i)=>{const e=bk[id],c=e&&e.claims;if(!c||!c.P50)return;
+    const au=VID(c.P50),ty=VID(c.P31);if(!au.length||ty.some(t=>BAD.has(t)))return;
+    const pt=WDPT(e),wk=ty.some(t=>WORK.has(t));if(!pt&&!wk)return;
+    const pg=c.P1104&&c.P1104[0].mainsnak.datavalue?parseInt(c.P1104[0].mainsnak.datavalue.value.amount):0;
+    const y=(((c.P577||[])[0]||{}).mainsnak||{}).datavalue;
+    out.push({t:pt||WDL(e),o:!pt,au,ty,p:pg>0?pg:'',y:y?String(y.value.time).slice(1,5).replace(/^0+/,''):'',s:(pt?2:0)+(wk?3:0)-i*.1})});
+  out.sort((x,y)=>y.s-x.s);
+  const top=out.filter(b=>b.t).slice(0,5);if(!top.length)return [];
+  const aids=[...new Set(top.flatMap(b=>b.au))];
+  const A=(await gj(WDB+aids.join('|'))).entities;
+  const P27=a=>((A[a]&&A[a].claims&&A[a].claims.P27)||[]).map(x=>x.mainsnak.datavalue&&x.mainsnak.datavalue.value.id).filter(Boolean);
+  const cids=[...new Set(aids.flatMap(P27))];
+  const K=cids.length?(await gj(WDB+cids.join('|'))).entities:{};
+  const iso=a=>{for(const id of P27(a)){if(HIST[id]&&CN[HIST[id]])return HIST[id];const p=K[id]&&K[id].claims&&K[id].claims.P297;if(p){const v=p[0].mainsnak.datavalue.value;if(CN[v])return v}}return ''};
+  return top.map(b=>({t:b.t,o:b.o,y:b.y,a:b.au.map(a=>WDL(A[a])).filter(Boolean).join(', '),c:iso(b.au[0]),p:b.p,g:b.ty.some(t=>FIC.includes(t))?'f':b.ty.includes('Q5185279')?'p':(b.ty.includes('Q1760610')||b.ty.includes('Q725377')||b.ty.includes('Q8274')||b.ty.includes('Q21198342'))?'h':'o'})).filter(b=>b.a);
+};
+/* países que não existem mais (Wikidata registra a nacionalidade da época) */
+const HIST={Q34266:'RU',Q15180:'RU',Q161885:'GB',Q174193:'GB',Q28513:'AT',Q131964:'AT',Q27306:'DE',Q43287:'DE',Q41304:'DE',Q7318:'DE',Q16957:'DE',Q33946:'CZ',Q45670:'PT',Q217230:'BR',Q70972:'FR',Q71084:'FR',Q12560:'TR',Q172579:'IT',Q188712:'JP',Q13426199:'CN',Q8733:'CN',Q156199:'DE',Q129286:'IN'};
+const QW=q=>NRM(q).split(' ').filter(p=>p.length>2&&!/^(the|and|dos|das|uma|com|por|para|que)$/.test(p));
+const rel=(x,q)=>{const w=QW(q),t=NRM(x.t);return !w.length||w.filter(p=>t.includes(p)).length>=Math.ceil(w.length*.6)};
+/* junta as fontes: Wikidata dá a obra com título em português e país; Open Library e Google Books dão capa e páginas da edição em português */
+const SUR=a=>NRM(String(a).split(',')[0]).split(' ').pop();
+const same=(w,x)=>{const a=NRM(w.t),b=NRM(x.t);return (a&&b&&(a===b||(a.length>5&&b.includes(a))||(b.length>5&&a.includes(b))))||(SUR(w.a)&&SUR(w.a)===SUR(x.a)&&(NRM(w.t).split(' ').some(p=>p.length>3&&b.includes(p))))};
 async function searchBooks(q){
   const D=[],tr=async(n,f)=>{try{const x=await f();D.push(n+':'+x.length);return x}catch(e){D.push(n+':erro '+e);return []}};
-  const ai=async()=>{const x=await fetch('/api/search?q='+encodeURIComponent(q));if(!x.ok)throw x.status;const j=await x.json();return (Array.isArray(j)?j:[]).filter(b=>b&&b.t&&b.a).map(b=>({t:String(b.t),a:String(b.a),c:CN[b.c]?b.c:'',p:parseInt(b.p)>0?parseInt(b.p):'',g:GEN[b.g]?b.g:'o'}))};
-  let r=await tr('AI',ai);
-  if(!r.length){r=(await Promise.all([tr('G',()=>gb(q,true)),tr('Gt',()=>gb('intitle:"'+q+'"',true))])).flat();if(r.length<3)r=r.concat(await tr('OLpt',()=>olpt(q)))}
-  window._dbg2=0;
-  window._dbg='v7 '+D.join(' ');
-  r=dedupe(r);if(r.length)return r;
-  return [];
+  const [w,o,g]=await Promise.all([tr('WD',()=>wdbook(q)),tr('OL',()=>olpt(q)),GBKEY?tr('G',()=>gb(q,true)):Promise.resolve([])]);
+  const extra=g.concat(o),used=new Set();
+  const r=w.map(b=>{
+    for(const x of extra){if(used.has(x)||!same(b,x))continue;used.add(x);
+      if(b.o&&x.pt){b.t=x.t;b.o=false}
+      if(x.pe)b.p=x.pe;else if(!b.p&&x.p)b.p=x.p;
+      if(!b.cv&&x.cv)b.cv=x.cv;if(!b.e&&x.e)b.e=x.e;if(!b.y&&x.y)b.y=x.y;if(!b.k&&x.k)b.k=x.k}
+    return b});
+  /* livros que só o Open Library/Google Books conhecem: entram se tiverem edição em português */
+  extra.filter(x=>!used.has(x)&&x.pt&&rel(x,q)&&!r.some(b=>same(b,x))).forEach(x=>r.push(x));
+  if(!r.length)extra.filter(x=>rel(x,q)).filter(x=>!used.has(x)&&!x.pt).slice(0,3).forEach(x=>r.push({...x,o:true}));
+  /* se o mesmo livro já aparece em português, some a versão sem tradução */
+  for(let i=r.length-1;i>=0;i--)if(r[i].o&&r.some(b=>!b.o&&SUR(b.a)===SUR(r[i].a)))r.splice(i,1);
+  window._dbg='v9 '+D.join(' ');
+  return dedupe(r);
 }
 async function pagesFor(t,a){
   try{const j=await gj('https://openlibrary.org/search.json?limit=1&fields=number_of_pages_median&title='+encodeURIComponent(t)+'&author='+encodeURIComponent(a.split(',')[0]));return j.docs[0]?.number_of_pages_median||''}catch(e){return ''}
@@ -163,7 +213,9 @@ async function findCountry(name,ok){
   const cl=(await gj(WD+q)).entities[q].claims.P27;if(!cl)return;
   const ids=cl.map(c=>c.mainsnak.datavalue?.value.id).filter(Boolean);
   const cs=(await gj(WD+ids.join('|'))).entities;
-  for(const id of ids){const p=cs[id].claims.P297;if(p){const a=p[0].mainsnak.datavalue.value;if(CN[a])return a}}
+  for(const id of ids){if(HIST[id]&&CN[HIST[id]])return HIST[id];const p=cs[id].claims.P297;if(p){const a=p[0].mainsnak.datavalue.value;if(CN[a])return a}}
+  /* último recurso: país atual do local de nascimento */
+  try{const b=VID((await gj(WD+q)).entities[q].claims.P19)[0];if(b){const c=VID((await gj(WD+b)).entities[b].claims.P17)[0];if(c){if(HIST[c])return HIST[c];const p=(await gj(WD+c)).entities[c].claims.P297;if(p&&CN[p[0].mainsnak.datavalue.value])return p[0].mainsnak.datavalue.value}}}catch(e){}
 }
 async function viaClaude(q){
   const s=window.claude&&await claude.use('sample');if(!s)return null;
@@ -171,6 +223,8 @@ async function viaClaude(q){
   return (Array.isArray(r)?r:[]).filter(b=>b&&b.t&&b.a).slice(0,4).map(b=>({t:String(b.t),a:String(b.a),c:CN[b.c]?b.c:'',p:parseInt(b.p)>0?parseInt(b.p):'',g:GEN[b.g]?b.g:'o'}));
 }
 let tm,busy=0;
+const DBG=/[?&]debug/.test(location.search);
+const COV=c=>/^https?:/.test(c)?c:'https://covers.openlibrary.org/b/id/'+c+'-M.jpg';
 async function doSearch(){
   const q=$('#t').value.trim(),u=$('#sug');if(q.length<3)return;
   const my=++busy;hint('Buscando…');let r=[];
@@ -178,9 +232,10 @@ async function doSearch(){
   if(!r.length){try{r=await searchBooks(q)}catch(e){}}
   if(my!==busy)return;
   u._r=r;
-  u.innerHTML=r.map((b,i)=>`<li><button data-i="${i}">${esc(b.t)}<br><small>${esc(b.a)}${b.c?' · '+flag(b.c)+' '+esc(CN[b.c].nm):''}${b.p?' · '+b.p+' pág.':''}${b.e?' · '+esc(b.e):''}${b.l&&!/^pt/i.test(b.l)?' · idioma: '+esc(b.l):''}</small></button></li>`).join('');
-  if(r.length)hint((r.every(b=>b.l&&!/^pt/i.test(b.l))?'Não achei em português: estes são de outros idiomas. Se a sua edição não aparece, preencha manualmente.':'Toque no seu livro para escolher.')+' ['+(window._dbg||'')+']');
-  else{$('#man').open=true;hint('Não achei esse livro: complete abaixo em “Ajustar ou preencher manualmente”. ['+(window._dbg||'')+']')}
+  const dbg=DBG?' ['+(window._dbg||'')+']':'';
+  u.innerHTML=r.map((b,i)=>`<li><button data-i="${i}">${b.cv?`<img src="${esc(COV(b.cv))}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'nc',textContent:'📖'}))">`:'<i class="nc">📖</i>'}<span><b>${esc(b.t)}</b><small>${esc(b.a)}${b.y?' · '+esc(b.y):''}${b.c?' · '+flag(b.c)+' '+esc(CN[b.c].nm):''}${b.p?' · ~'+b.p+' pág.':''}</small>${b.o?'<small class="ow">título original (sem tradução no catálogo)</small>':''}</span></button></li>`).join('');
+  if(r.length)hint((r.every(b=>b.o)?'Não achei a edição em português. Se o seu livro não está aqui, preencha manualmente.':'Toque no seu livro para escolher.')+dbg);
+  else{$('#man').open=true;hint('Não achei esse livro: complete abaixo em “Ajustar ou preencher manualmente”.'+dbg)}
 }
 $('#t').addEventListener('input',e=>{if(e.target.value.trim().length<3)$('#sug').innerHTML=''});
 $('#t').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(tm);doSearch()}});
