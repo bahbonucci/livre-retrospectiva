@@ -127,18 +127,23 @@ sel.innerHTML='<option value="">País do(a) autor(a)</option>'+[...C].sort((x,y)
 const hint=m=>$('#hint').textContent=m;
 const pv=()=>{const a=$('#a').value.trim(),c=sel.value,p=$('#p').value;$('#pv').innerHTML=a?`<b>${esc(a)}</b> · ${c?flag(c)+' '+esc(CN[c].nm):'país?'} · ${p?p+' pág.':'págs. estimadas'}`:''};
 ['a','pais','p'].forEach(i=>$('#'+i).addEventListener('input',pv));sel.addEventListener('change',pv);
-const gj=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
+const gj=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json()};
 const WD='https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims&ids=';
 const GCAT=s=>/poes|poet|poem/i.test(s)?'p':/quadrinh|comic|graphic|mang/i.test(s)?'h':/juvenil|infant|child/i.test(s)?'i':/nonfiction|hist[óo]ri|pol[ií]tic|filosof|philosoph|biograf|scien|ciên|social|psicol|psychol|religi|self-help|autoajuda|esoter|occult|ocult/i.test(s)?'n':/fic|romanc|novel|fantas|myster|conto|horror|thriller|literary/i.test(s)?'f':'o';
 const dedupe=r=>{const s=new Set();return r.filter(b=>{const k=(b.t+b.a+(b.e||'')).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');if(s.has(k))return false;s.add(k);return true}).slice(0,6)};
+const GBKEY='';
+const olpt=async q=>{const j=await gj('https://openlibrary.org/search.json?limit=6&language=por&fields=title,author_name,author_key,editions,editions.title,editions.language,editions.publisher,editions.publish_year&q='+encodeURIComponent(q));
+  return (j.docs||[]).filter(d=>d.author_name&&d.editions&&d.editions.docs&&d.editions.docs.length).map(d=>{const e=d.editions.docs[0];return {t:e.title||d.title,a:d.author_name[0],k:(d.author_key||[])[0],p:'',l:'',e:[(e.publisher||[])[0],(e.publish_year||[])[0]].filter(Boolean).join(' '),g:'o'}})};
 const gb=async(q,pt)=>{
-  const j=await gj('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20'+(pt?'&langRestrict=pt':'')+'&q='+encodeURIComponent(q));
+  const j=await gj('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20'+(pt?'&langRestrict=pt':'')+(GBKEY?'&key='+GBKEY:'')+'&q='+encodeURIComponent(q));
   return (j.items||[]).map(i=>i.volumeInfo).filter(v=>v.title&&v.authors&&(!pt||/^pt/i.test(v.language||''))).map(v=>({t:v.title,a:v.authors.join(', '),p:v.pageCount||'',l:v.language||'',e:[v.publisher,(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' '),g:GCAT((v.categories||[]).join(' '))})).sort((x,y)=>(y.p?1:0)-(x.p?1:0));
 };
 async function searchBooks(q){
-  let r=[];
-  try{r=(await Promise.all([gb(q,true).catch(()=>[]),gb('intitle:"'+q+'"',true).catch(()=>[])])).flat()}catch(e){}
-  if(r.length<3){try{r=r.concat(await gb(q,false))}catch(e){}}
+  const D=[],tr=async(n,f)=>{try{const x=await f();D.push(n+':'+x.length);return x}catch(e){D.push(n+':erro '+e);return []}};
+  let r=(await Promise.all([tr('G',()=>gb(q,true)),tr('Gt',()=>gb('intitle:"'+q+'"',true))])).flat();
+  if(r.length<3)r=r.concat(await tr('OLpt',()=>olpt(q)));
+  if(r.length<3)r=r.concat(await tr('G*',()=>gb(q,false)));
+  window._dbg='v5 '+D.join(' ');
   r=dedupe(r);if(r.length)return r;
   const ol=async lg=>(await gj('https://openlibrary.org/search.json?limit=8&fields=title,author_name,author_key,number_of_pages_median,subject&'+(lg?'language=por&':'')+'q='+encodeURIComponent(q))).docs||[];
   let d=await ol(true);if(!d.length)d=await ol(false);
@@ -174,8 +179,8 @@ async function doSearch(){
   if(my!==busy)return;
   u._r=r;
   u.innerHTML=r.map((b,i)=>`<li><button data-i="${i}">${esc(b.t)}<br><small>${esc(b.a)}${b.c?' · '+flag(b.c)+' '+esc(CN[b.c].nm):''}${b.p?' · '+b.p+' pág.':''}${b.e?' · '+esc(b.e):''}${b.l&&!/^pt/i.test(b.l)?' · idioma: '+esc(b.l):''}</small></button></li>`).join('');
-  if(r.length)hint(r.every(b=>b.l&&!/^pt/i.test(b.l))?'Não achei em português: estes são de outros idiomas. Se a sua edição não aparece, preencha manualmente.':'Toque no seu livro para escolher.');
-  else{$('#man').open=true;hint('Não achei esse livro: complete abaixo em “Ajustar ou preencher manualmente”.')}
+  if(r.length)hint((r.every(b=>b.l&&!/^pt/i.test(b.l))?'Não achei em português: estes são de outros idiomas. Se a sua edição não aparece, preencha manualmente.':'Toque no seu livro para escolher.')+' ['+(window._dbg||'')+']');
+  else{$('#man').open=true;hint('Não achei esse livro: complete abaixo em “Ajustar ou preencher manualmente”. ['+(window._dbg||'')+']')}
 }
 $('#t').addEventListener('input',e=>{clearTimeout(tm);if(e.target.value.trim().length<3){$('#sug').innerHTML='';return}tm=setTimeout(()=>{if(!window.claude)doSearch()},500)});
 $('#t').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(tm);doSearch()}});
