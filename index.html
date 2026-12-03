@@ -135,14 +135,16 @@ const gj=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json(
 const WD='https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims&ids=';
 const GCAT=s=>/poes|poet|poem/i.test(s)?'p':/quadrinh|comic|graphic|mang/i.test(s)?'h':/juvenil|infant|child/i.test(s)?'i':/nonfiction|hist[óo]ri|pol[ií]tic|filosof|philosoph|biograf|scien|ciên|social|psicol|psychol|religi|self-help|autoajuda|esoter|occult|ocult/i.test(s)?'n':/fic|romanc|novel|fantas|myster|conto|horror|thriller|literary/i.test(s)?'f':'o';
 const dedupe=r=>{const s=new Set();return r.filter(b=>{const k=(b.t+SUR(b.a)).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');if(s.has(k))return false;s.add(k);return true}).slice(0,6)};
-const GBKEY='';
+const GBKEY='AIzaSyBhWKdVdM_81wa0N5KXAZgLb4Puklnqlko';
 /* Open Library: pede a edição em português de cada obra (título, capa e páginas da edição brasileira/portuguesa) */
 const olpt=async q=>{const j=await gj('https://openlibrary.org/search.json?limit=8&lang=pt&fields=key,title,author_name,author_key,cover_i,number_of_pages_median,first_publish_year,editions,editions.title,editions.language,editions.number_of_pages,editions.cover_i,editions.publisher,editions.publish_year&q='+encodeURIComponent(q));
   return (j.docs||[]).filter(d=>d.author_name&&d.title).map(d=>{const e=((d.editions&&d.editions.docs)||[])[0]||{},pt=(e.language||[]).includes('por');
     return {t:pt&&e.title?e.title:d.title,pt,a:d.author_name[0],k:(d.author_key||[])[0],pe:pt&&e.number_of_pages||'',pm:d.number_of_pages_median||'',p:(pt&&e.number_of_pages)||d.number_of_pages_median||'',cv:(pt&&e.cover_i)||d.cover_i||'',y:d.first_publish_year||'',e:pt?[(e.publisher||[])[0],(e.publish_year||[])[0]].filter(Boolean).join(' '):'',g:'o',l:pt?'pt':'x'}})};
+/* tira subtítulo comprido de catálogo ("Título – Um livro sobre...") */
+const CLT=t=>{const p=String(t).split(/\s[–—-]\s|:\s/)[0].trim();return p.length>=3?p:String(t)};
 const gb=async(q,pt)=>{
   const j=await gj('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20'+(pt?'&langRestrict=pt':'')+(GBKEY?'&key='+GBKEY:'')+'&q='+encodeURIComponent(q));
-  return (j.items||[]).map(i=>i.volumeInfo).filter(v=>v.title&&v.authors&&(!pt||/^pt/i.test(v.language||''))).map(v=>({t:v.title,a:v.authors.join(', '),p:v.pageCount||'',pe:v.pageCount||'',pt:/^pt/i.test(v.language||''),cv:((v.imageLinks||{}).smallThumbnail||'').replace(/^http:/,'https:'),l:v.language||'',e:[v.publisher,(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' '),g:GCAT((v.categories||[]).join(' '))})).sort((x,y)=>(y.p?1:0)-(x.p?1:0));
+  return (j.items||[]).map(i=>i.volumeInfo).filter(v=>v.title&&v.authors&&(!pt||/^pt/i.test(v.language||''))).map(v=>({t:CLT(v.title),a:v.authors.join(', '),p:v.pageCount||'',pe:v.pageCount||'',pt:/^pt/i.test(v.language||''),cv:((v.imageLinks||{}).smallThumbnail||'').replace(/^http:/,'https:'),y:(v.publishedDate||'').slice(0,4),l:v.language||'',e:[v.publisher,(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' '),g:GCAT((v.categories||[]).join(' '))})).sort((x,y)=>(y.p?1:0)-(x.p?1:0));
 };
 const WDB='https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims|labels&languages=pt-br|pt|en&ids=';
 const WDPT=e=>(e&&e.labels&&(e.labels['pt-br']||e.labels.pt||{}).value)||'';
@@ -196,7 +198,7 @@ async function searchBooks(q){
   if(!r.length)extra.filter(x=>rel(x,q)).filter(x=>!used.has(x)&&!x.pt).slice(0,3).forEach(x=>r.push({...x,o:true}));
   /* se o mesmo livro já aparece em português, some a versão sem tradução */
   for(let i=r.length-1;i>=0;i--)if(r[i].o&&r.some(b=>!b.o&&SUR(b.a)===SUR(r[i].a)))r.splice(i,1);
-  window._dbg='v9 '+D.join(' ');
+  window._dbg='v10 '+D.join(' ');
   return dedupe(r);
 }
 async function pagesFor(t,a){
