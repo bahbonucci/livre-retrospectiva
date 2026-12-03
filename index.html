@@ -127,6 +127,7 @@ sel.innerHTML='<option value="">País do(a) autor(a)</option>'+[...C].sort((x,y)
 const hint=m=>$('#hint').textContent=m;
 const pv=()=>{const a=$('#a').value.trim(),c=sel.value,p=$('#p').value;$('#pv').innerHTML=a?`<b>${esc(a)}</b> · ${c?flag(c)+' '+esc(CN[c].nm):'país?'} · ${p?p+' pág.':'págs. estimadas'}`:''};
 ['a','pais','p'].forEach(i=>$('#'+i).addEventListener('input',pv));sel.addEventListener('change',pv);
+$('#a').addEventListener('change',async()=>{const a=$('#a').value.trim();if(!a||sel.value)return;hint('Buscando o país do(a) autor(a)…');try{const c=await findCountry(a);if(c){sel.value=c;pv();hint('País encontrado: confira se está certo.')}else hint('Não consegui descobrir o país: escolha na lista.')}catch(e){hint('Não consegui descobrir o país: escolha na lista.')}});
 const gj=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json()};
 const WD='https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims&ids=';
 const GCAT=s=>/poes|poet|poem/i.test(s)?'p':/quadrinh|comic|graphic|mang/i.test(s)?'h':/juvenil|infant|child/i.test(s)?'i':/nonfiction|hist[óo]ri|pol[ií]tic|filosof|philosoph|biograf|scien|ciên|social|psicol|psychol|religi|self-help|autoajuda|esoter|occult|ocult/i.test(s)?'n':/fic|romanc|novel|fantas|myster|conto|horror|thriller|literary/i.test(s)?'f':'o';
@@ -140,14 +141,13 @@ const gb=async(q,pt)=>{
 };
 async function searchBooks(q){
   const D=[],tr=async(n,f)=>{try{const x=await f();D.push(n+':'+x.length);return x}catch(e){D.push(n+':erro '+e);return []}};
-  let r=(await Promise.all([tr('G',()=>gb(q,true)),tr('Gt',()=>gb('intitle:"'+q+'"',true))])).flat();
-  if(r.length<3)r=r.concat(await tr('OLpt',()=>olpt(q)));
-  if(r.length<3)r=r.concat(await tr('G*',()=>gb(q,false)));
-  window._dbg='v5 '+D.join(' ');
+  const ai=async()=>{const x=await fetch('/api/search?q='+encodeURIComponent(q));if(!x.ok)throw x.status;const j=await x.json();return (Array.isArray(j)?j:[]).filter(b=>b&&b.t&&b.a).map(b=>({t:String(b.t),a:String(b.a),c:CN[b.c]?b.c:'',p:parseInt(b.p)>0?parseInt(b.p):'',g:GEN[b.g]?b.g:'o'}))};
+  let r=await tr('AI',ai);
+  if(!r.length){r=(await Promise.all([tr('G',()=>gb(q,true)),tr('Gt',()=>gb('intitle:"'+q+'"',true))])).flat();if(r.length<3)r=r.concat(await tr('OLpt',()=>olpt(q)))}
+  window._dbg2=0;
+  window._dbg='v7 '+D.join(' ');
   r=dedupe(r);if(r.length)return r;
-  const ol=async lg=>(await gj('https://openlibrary.org/search.json?limit=8&fields=title,author_name,author_key,number_of_pages_median,subject&'+(lg?'language=por&':'')+'q='+encodeURIComponent(q))).docs||[];
-  let d=await ol(true);if(!d.length)d=await ol(false);
-  return dedupe(d.filter(x=>x.title&&x.author_name).map(x=>({t:x.title,a:x.author_name[0],k:(x.author_key||[])[0],p:x.number_of_pages_median||'',g:GCAT((x.subject||[]).slice(0,8).join(' '))})));
+  return [];
 }
 async function pagesFor(t,a){
   try{const j=await gj('https://openlibrary.org/search.json?limit=1&fields=number_of_pages_median&title='+encodeURIComponent(t)+'&author='+encodeURIComponent(a.split(',')[0]));return j.docs[0]?.number_of_pages_median||''}catch(e){return ''}
@@ -182,7 +182,7 @@ async function doSearch(){
   if(r.length)hint((r.every(b=>b.l&&!/^pt/i.test(b.l))?'Não achei em português: estes são de outros idiomas. Se a sua edição não aparece, preencha manualmente.':'Toque no seu livro para escolher.')+' ['+(window._dbg||'')+']');
   else{$('#man').open=true;hint('Não achei esse livro: complete abaixo em “Ajustar ou preencher manualmente”. ['+(window._dbg||'')+']')}
 }
-$('#t').addEventListener('input',e=>{clearTimeout(tm);if(e.target.value.trim().length<3){$('#sug').innerHTML='';return}tm=setTimeout(()=>{if(!window.claude)doSearch()},500)});
+$('#t').addEventListener('input',e=>{if(e.target.value.trim().length<3)$('#sug').innerHTML=''});
 $('#t').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(tm);doSearch()}});
 $('#bs').onclick=doSearch;
 $('#sug').addEventListener('click',async e=>{
